@@ -1,24 +1,55 @@
-# AgentDesk AI: Multi-Agent Research Assistant
+<h1 align="center">AgentDesk AI</h1>
+<h3 align="center">Multi-Agent Research Assistant with Cited, Fact-Checked Reports</h3>
 
-[![CI](https://github.com/Mymudh/agentdesk-research-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/Mymudh/agentdesk-research-assistant/actions/workflows/tests.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](pyproject.toml)
+<p align="center">
+  <a href="https://github.com/Mymudh/agentdesk-multi-agent-research-platform/actions/workflows/tests.yml"><img src="https://github.com/Mymudh/agentdesk-multi-agent-research-platform/actions/workflows/tests.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg" alt="Python 3.11 | 3.12">
+  <img src="https://img.shields.io/badge/orchestration-LangGraph-1c3c3c.svg" alt="LangGraph">
+  <img src="https://img.shields.io/badge/tools-MCP-6f42c1.svg" alt="MCP">
+  <img src="https://img.shields.io/badge/API-FastAPI-009688.svg" alt="FastAPI">
+</p>
 
-**Ask a question. Five AI agents plan, research, analyse, write and fact-check a report, and
-every sentence in it links to the exact document or web page it came from.**
-
-**Run it locally in a few minutes:** see [Quick start](#quick-start). You only need a free Gemini API key.
-
-> **Attribution:** this project is built on the open-source [rahuldabola/agentdesk](https://github.com/rahuldabola/agentdesk) (MIT).
-> I set it up and ran it end to end; my own changes are listed in [Credits and my changes](#credits-and-my-changes).
+<p align="center">
+  <a href="https://frontend-psi-three-35.vercel.app"><b>Live Demo</b></a> ·
+  <a href="https://agentdesk-api-658s.onrender.com/health">API Health</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#how-it-works">Architecture</a> ·
+  <a href="#evaluation">Evaluation</a>
+</p>
 
 <p align="center">
   <img src="docs/finished-run.jpg" alt="A finished AgentDesk run: the Critic's Verified banner, report tabs, and inline citation chips that link to source documents" width="900">
 </p>
 <p align="center"><sub>A finished run: verified by the Critic, with every claim carrying a citation chip.</sub></p>
 
-> New here? Read **[What it does](#what-it-does)**, then **[How it works](#how-it-works)**.
-> Want to run it? Jump to **[Quick start](#quick-start)**.
+**Ask a question. Specialised AI agents plan, research, analyse, write and fact-check a report, and every sentence in it links to the exact document or web page it came from.**
+
+> **Note on origin.** This repository is built on the open-source [rahuldabola/agentdesk](https://github.com/rahuldabola/agentdesk) (MIT). I deployed and operate this instance (FastAPI on Render, React on Vercel). See [Credits](#credits) for what comes from the original and [Roadmap](#roadmap) for what I am adding.
+>
+> _Hosted on free tiers: the first request after idle can take about a minute to wake the server._
+
+## Table of contents
+
+- [What it does](#what-it-does)
+- [Key features](#key-features)
+- [Benchmarks](#benchmarks)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Deployment](#deployment)
+- [Durable runs and human-in-the-loop](#durable-runs-and-human-in-the-loop)
+- [Observability](#observability-tokens-cost-and-traces)
+- [Design deep-dives](#design-deep-dives)
+- [Tests](#tests)
+- [Evaluation](#evaluation)
+- [Configuration](#configuration)
+- [Project layout](#project-layout)
+- [Reliability and security](#reliability-and-security)
+- [Known limitations](#known-limitations)
+- [Roadmap](#roadmap)
+- [Skills demonstrated](#skills-demonstrated)
+- [Credits](#credits) · [Author](#author) · [License](#license)
 
 ---
 
@@ -50,9 +81,21 @@ Sources
 
 Every `[source_id]` resolves to a real file chunk or URL, so the report can be audited.
 
-## Results at a glance
+## Key features
 
-_The figures below are the recorded results from the upstream project's evaluation runs. Every number can be regenerated with the commands in the [Evaluation](#evaluation) section; the offline tests and retrieval benchmark run without an API key._
+- **Six-agent LangGraph pipeline.** Planner, Researcher, Analyst, Synthesizer, Writer and Critic run as an explicit state machine with reducers and conditional edges, not a fixed chain.
+- **Self-correcting critic loop.** The Critic routes a weak draft back to the Writer, or back to the Researcher when evidence is missing. Both loops are capped.
+- **Structural citations.** Every claim carries a `source_id` that resolves to a real file chunk or URL, so a report can be audited end to end.
+- **Real MCP tool server.** Tools (`rag_search`, `web_search`, `fetch_page`) run in a separate process over stdio with schema-typed definitions, callable by any MCP client.
+- **Configurable retrieval.** Dense, BM25 or hybrid (reciprocal rank fusion) search over Chroma, optional cross-encoder reranking, and a relevance floor that refuses off-topic questions.
+- **Durable, resumable runs.** SQLite checkpoints after every node, resume from failure, and optional human review of the plan before research starts.
+- **Cost and latency visibility.** Per-agent token and cost accounting, fleet metrics, and OpenTelemetry traces.
+- **Streaming API and UI.** SSE progress events from FastAPI to a React and three.js interface with live agent visualization and citation chips.
+- **Tested and evaluated.** An offline test suite plus pipeline, retrieval and answer-quality evaluation harnesses.
+
+## Benchmarks
+
+_Recorded results from the upstream project's evaluation runs. Each number can be regenerated with the commands in [Evaluation](#evaluation); the offline tests and the retrieval benchmark need no API key._
 
 | What was measured | Result |
 | --- | --- |
@@ -121,11 +164,27 @@ Two design choices do most of the work:
 State flows through a `langgraph.graph.StateGraph`. `research_notes` and `trace` carry reducers,
 so a second research round **accumulates** evidence instead of overwriting the first.
 
+## Tech stack
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Orchestration | LangGraph (`app/graph.py`) | An explicit state machine with reducers and conditional edges, not a fixed chain |
+| Durability | LangGraph SQLite checkpointer + run index (`app/persistence.py`) | Resumable runs, `interrupt()`-based plan review, run history that survives restarts |
+| LLM | Gemini (`app/llm/gemini_client.py`) | Every decision point (plan, extract facts, critique) is a forced function call via `FunctionCallingConfig(mode="ANY")`, so nothing is parsed from free text |
+| Retrieval | `gemini-embedding-001` + Chroma (cosine), BM25, rank fusion, optional ONNX cross-encoder | All of them benchmarked against each other; the winner is the default |
+| Tools | `mcp` SDK, real client/server over stdio | The tool server is callable by any MCP client, not just this repo |
+| API | FastAPI (`app/main.py`) | `POST /api/report`, an SSE `POST /api/report/stream`, and `/api/runs` to list, inspect, resume, cancel and delete runs; optional shared-password gate |
+| Frontend | Vite + React + three.js (`frontend/`) | Live 3D view of the agents, step-by-step replay, tabbed report with hoverable citation chips, Markdown/PDF export, local history, command palette |
+| Quality gates | ruff, pytest (85% floor), stdio smoke test, offline eval, retrieval benchmark | Each has pass/fail thresholds, enforced in CI on Python 3.11 and 3.12 |
+| Deploy | Docker, Render (API, `render.yaml` Blueprint), Vercel (UI) | Deployment configs included; the API runs as a single container |
+
 ## Quick start
 
+**Prerequisites:** Python 3.11 or 3.12, Node.js 18+ (web UI only) and a free [Gemini API key](https://aistudio.google.com/apikey).
+
 ```bash
-git clone https://github.com/Mymudh/agentdesk-research-assistant.git
-cd agentdesk-research-assistant
+git clone https://github.com/Mymudh/agentdesk-multi-agent-research-platform.git
+cd agentdesk-multi-agent-research-platform
 python -m venv .venv
 .venv\Scripts\activate            # or: source .venv/bin/activate
 pip install -r requirements.txt
@@ -206,6 +265,29 @@ A failure mid-stream arrives as a terminal `error` event rather than a severed c
 </details>
 
 ---
+
+## Deployment
+
+This instance runs as two services:
+
+| Service | Platform | Address |
+| --- | --- | --- |
+| Frontend (React + Vite) | Vercel | https://frontend-psi-three-35.vercel.app |
+| Backend (FastAPI, Docker) | Render | https://agentdesk-api-658s.onrender.com |
+
+**Backend on Render**
+
+1. Push the repository to GitHub, then in Render choose **New → Blueprint** and select the repository. Render reads `render.yaml` and builds the Docker image.
+2. Set the secrets when prompted: `GEMINI_API_KEY` (required), `TAVILY_API_KEY` (optional) and `AGENTDESK_APP_PASSWORD` (recommended for any public deployment).
+3. Set `AGENTDESK_CORS_ORIGINS` to the frontend URL, with no trailing slash.
+4. Confirm the service is healthy at `/health`.
+
+**Frontend on Vercel**
+
+1. Import the repository and set the root directory to `frontend`.
+2. Add the environment variable `VITE_API_BASE_URL` with the backend URL, then deploy.
+
+Secrets are supplied as environment variables and are never committed; `.env` is git-ignored. On the free Render tier the disk is ephemeral, so run history resets on redeploy unless a persistent disk is mounted at the `AGENTDESK_RUNS_DB` path.
 
 ## Durable runs and human-in-the-loop
 
@@ -372,35 +454,6 @@ from a source document actually removes it from retrieval.
 
 The default is plain dense retrieval with the floor at 0.40. Both choices come from the
 retrieval benchmark below, not from habit.
-
-## Reliability
-
-| Concern | How it is handled |
-| --- | --- |
-| Transient 429s / 5xx / connection drops | `app/util/retry.py` — jittered exponential backoff on both Gemini generation and embedding calls, honoring the API's own `Retry-After` hint on rate limits. 4xx is never retried. |
-| A search provider failing | Tavily errors fall through to DuckDuckGo; total failure returns an empty result set plus the reason, and the run continues with whatever the other tool found. |
-| A tool returning something unparseable | `ToolError`, surfaced — never silently treated as "no results". |
-| Missing API keys | `ConfigurationError` with the fix in the message, raised before any network call. |
-| Errors reaching the API | Typed handlers: `ConfigurationError` → 500, everything else in the `AgentDeskError` tree → 502 with a structured body. No stack traces to callers. |
-| A report that never passed critique | Returned with `status: "revision_limit_reached"` and the Critic's flagged claims, so a caller can tell a verified report from an unverified one. |
-| Runaway loops | Both the rewrite and research loops are separately capped; `test_the_graph_terminates_when_the_critic_never_passes` proves termination. |
-| Observability | Every node emits a trace entry (`node`, `detail`, `elapsed_ms`, tokens, cost) and a log line; runs and agent steps are OpenTelemetry spans; `GET /api/metrics` gives pass rate, latency percentiles and spend. |
-| A crash, redeploy or timeout mid-run | Checkpointed after every node; `POST /api/runs/{id}/resume` continues from the last finished node. |
-| A client disconnecting mid-run | The run executes on its own worker thread, not on the HTTP response, so it still finishes and is recorded. |
-
-## Tech stack
-
-| Layer | Choice | Why |
-| --- | --- | --- |
-| Orchestration | LangGraph (`app/graph.py`) | An explicit state machine with reducers and conditional edges, not a fixed chain |
-| Durability | LangGraph SQLite checkpointer + run index (`app/persistence.py`) | Resumable runs, `interrupt()`-based plan review, run history that survives restarts |
-| LLM | Gemini (`app/llm/gemini_client.py`) | Every decision point (plan, extract facts, critique) is a forced function call via `FunctionCallingConfig(mode="ANY")`, so nothing is parsed from free text |
-| Retrieval | `gemini-embedding-001` + Chroma (cosine), BM25, rank fusion, optional ONNX cross-encoder | All of them benchmarked against each other; the winner is the default |
-| Tools | `mcp` SDK, real client/server over stdio | The tool server is callable by any MCP client, not just this repo |
-| API | FastAPI (`app/main.py`) | `POST /api/report`, an SSE `POST /api/report/stream`, and `/api/runs` to list, inspect, resume, cancel and delete runs; optional shared-password gate |
-| Frontend | Vite + React + three.js (`frontend/`) | Live 3D view of the agents, step-by-step replay, tabbed report with hoverable citation chips, Markdown/PDF export, local history, command palette |
-| Quality gates | ruff, pytest (85% floor), stdio smoke test, offline eval, retrieval benchmark | Each has pass/fail thresholds, enforced in CI on Python 3.11 and 3.12 |
-| Deploy | Docker, Render (API, `render.yaml` Blueprint), Vercel (UI) | Deployment configs included; the API runs as a single container |
 
 ## Tests
 
@@ -686,6 +739,34 @@ tests/                 315 tests; doubles.py holds the offline stand-ins
 scripts/               ingest_docs, run_demo, check_mcp_server
 ```
 
+## Reliability and security
+
+**Security controls in the code**
+
+- Secrets come from environment variables only; `.env` is git-ignored.
+- An optional shared-password gate (`AGENTDESK_APP_PASSWORD`) protects `/api/report*` on public deployments. It is not per-user authentication.
+- `fetch_page` only fetches public `http(s)` addresses and re-checks every redirect, which blocks requests to internal networks.
+- Plan edits submitted by a human reviewer are treated as untrusted input: trimmed, capped, and checked against the Planner's invariants.
+- Every decision point uses a forced function call with a typed schema, so nothing is parsed from free text.
+- Error responses are typed and contain no stack traces.
+
+**Not yet covered:** a dedicated prompt-injection defense for fetched web pages and retrieved text, and PII redaction. Both are on the [Roadmap](#roadmap).
+
+**Failure handling**
+
+| Concern | How it is handled |
+| --- | --- |
+| Transient 429s / 5xx / connection drops | `app/util/retry.py` — jittered exponential backoff on both Gemini generation and embedding calls, honoring the API's own `Retry-After` hint on rate limits. 4xx is never retried. |
+| A search provider failing | Tavily errors fall through to DuckDuckGo; total failure returns an empty result set plus the reason, and the run continues with whatever the other tool found. |
+| A tool returning something unparseable | `ToolError`, surfaced — never silently treated as "no results". |
+| Missing API keys | `ConfigurationError` with the fix in the message, raised before any network call. |
+| Errors reaching the API | Typed handlers: `ConfigurationError` → 500, everything else in the `AgentDeskError` tree → 502 with a structured body. No stack traces to callers. |
+| A report that never passed critique | Returned with `status: "revision_limit_reached"` and the Critic's flagged claims, so a caller can tell a verified report from an unverified one. |
+| Runaway loops | Both the rewrite and research loops are separately capped; `test_the_graph_terminates_when_the_critic_never_passes` proves termination. |
+| Observability | Every node emits a trace entry (`node`, `detail`, `elapsed_ms`, tokens, cost) and a log line; runs and agent steps are OpenTelemetry spans; `GET /api/metrics` gives pass rate, latency percentiles and spend. |
+| A crash, redeploy or timeout mid-run | Checkpointed after every node; `POST /api/runs/{id}/resume` continues from the last finished node. |
+| A client disconnecting mid-run | The run executes on its own worker thread, not on the HTTP response, so it still finishes and is recorded. |
+
 ## Known limitations
 
 Stated plainly, because they are the honest next steps rather than hidden gaps:
@@ -719,26 +800,43 @@ Stated plainly, because they are the honest next steps rather than hidden gaps:
 - **DuckDuckGo scraping is best-effort**; it is a fallback so the tool never hard-fails, not a
   reliable search path. Set `TAVILY_API_KEY` for anything real.
 
-## Credits and my changes
+## Roadmap
+
+Planned next steps, in the order I intend to build them:
+
+1. **Safety layer:** prompt-injection defense for fetched pages and retrieved chunks, plus PII redaction before text reaches the model.
+2. **RAGAs metrics:** faithfulness, context precision and context recall alongside the existing LLM-judge evaluation.
+3. **Fine-tuned router:** a QLoRA (PEFT) fine-tuned small open model for question classification and routing, benchmarked against the Gemini planner on accuracy, latency and cost.
+4. **Vector backends:** FAISS and Pinecone as alternative stores behind the retriever interface.
+5. **Multi-user support:** per-user authentication and a Postgres checkpointer for scaling beyond one instance.
+
+## Skills demonstrated
+
+| Area | What this project shows |
+| --- | --- |
+| Agentic AI | Multi-agent orchestration with LangGraph (conditional edges, reducers, checkpointing, human-in-the-loop interrupts), tool calling, and a self-correcting critic loop |
+| MCP | A real MCP server and client over stdio with schema-typed tools, plus a warm shared session for lower latency |
+| RAG and vector search | Chunking, Gemini embeddings, Chroma, BM25, reciprocal rank fusion, cross-encoder reranking, relevance thresholds, and query rewriting |
+| Generative AI | Gemini API, forced function calling for structured output, prompt design for planning, extraction, writing and critique |
+| Evaluation | Labelled retrieval benchmark (Recall@k, MRR, nDCG), LLM-as-a-judge for correctness and faithfulness, BEIR SciFact, and offline pipeline evals in CI |
+| Observability | Per-agent token and cost tracking, OpenTelemetry traces, and fleet metrics |
+| Backend and deployment | FastAPI with SSE streaming, SQLite checkpoints, Docker, GitHub Actions, Render and Vercel configs |
+| Frontend | React and three.js UI with live agent visualization and citation chips |
+| Testing | Offline test suite with real Chroma, LangGraph and MCP, and mocked network edges |
+
+## Credits
 
 **Original project:** [rahuldabola/agentdesk](https://github.com/rahuldabola/agentdesk), released under the MIT license. The architecture, agents, evaluation harness and most of the code come from that project, and the license and copyright notice are kept in [LICENSE](LICENSE).
 
 **What I did with it**
 
-- Set up and ran the full stack locally: backend, MCP tool server, Chroma knowledge base, and the React UI.
-- Read through and studied the LangGraph state machine, the MCP client/server, the hybrid retrieval pipeline, and the evaluation harness.
-- Re-ran the offline test suite and the retrieval benchmark on my own machine.
-
-**What I changed or added** _(edit this list to match your real work, and delete any line that is not true)_
-
-- [ ] Replaced the sample documents in `data/sample_docs/` with my own knowledge base: _describe it_
-- [ ] Added a new MCP tool: _name and purpose_
-- [ ] Added or modified an agent: _what and why_
-- [ ] Other: _e.g. QLoRA router, RAGAs evaluation, prompt-injection guard, FAISS or Pinecone backend_
+- Set up and ran the full stack locally: backend, MCP tool server, Chroma knowledge base and React UI.
+- Studied the LangGraph state machine, the MCP client and server, the retrieval pipeline and the evaluation harness.
+- Deployed it as a live two-service application on Render and Vercel.
 
 ## Author
 
-**Mymudh**, AI engineering projects: [github.com/Mymudh](https://github.com/Mymudh)
+**Mymudh** · [github.com/Mymudh](https://github.com/Mymudh)
 
 ## License
 
