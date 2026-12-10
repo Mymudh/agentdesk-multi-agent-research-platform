@@ -1,15 +1,16 @@
-# AgentDesk — Multi-Agent Research Assistant That Shows Its Sources
+# AgentDesk AI: Multi-Agent Research Assistant
 
-[![CI](https://github.com/rahuldabola/agentdesk/actions/workflows/tests.yml/badge.svg)](https://github.com/rahuldabola/agentdesk/actions/workflows/tests.yml)
+[![CI](https://github.com/Mymudh/agentdesk-research-assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/Mymudh/agentdesk-research-assistant/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](pyproject.toml)
 
 **Ask a question. Five AI agents plan, research, analyse, write and fact-check a report, and
 every sentence in it links to the exact document or web page it came from.**
 
-**🔗 Try it live:** [agentdesk-research.vercel.app](https://agentdesk-research.vercel.app)
-&nbsp;·&nbsp; password: `mjSqEPp14EMF` &nbsp;·&nbsp;
-[API](https://agentdesk-api.onrender.com/health) (free tier: the first request after idle can take ~1 min)
+**Run it locally in a few minutes:** see [Quick start](#quick-start). You only need a free Gemini API key.
+
+> **Attribution:** this project is built on the open-source [rahuldabola/agentdesk](https://github.com/rahuldabola/agentdesk) (MIT).
+> I set it up and ran it end to end; my own changes are listed in [Credits and my changes](#credits-and-my-changes).
 
 <p align="center">
   <img src="docs/finished-run.jpg" alt="A finished AgentDesk run: the Critic's Verified banner, report tabs, and inline citation chips that link to source documents" width="900">
@@ -50,6 +51,8 @@ Sources
 Every `[source_id]` resolves to a real file chunk or URL, so the report can be audited.
 
 ## Results at a glance
+
+_The figures below are the recorded results from the upstream project's evaluation runs. Every number can be regenerated with the commands in the [Evaluation](#evaluation) section; the offline tests and retrieval benchmark run without an API key._
 
 | What was measured | Result |
 | --- | --- |
@@ -121,6 +124,8 @@ so a second research round **accumulates** evidence instead of overwriting the f
 ## Quick start
 
 ```bash
+git clone https://github.com/Mymudh/agentdesk-research-assistant.git
+cd agentdesk-research-assistant
 python -m venv .venv
 .venv\Scripts\activate            # or: source .venv/bin/activate
 pip install -r requirements.txt
@@ -139,7 +144,7 @@ echo "VITE_API_BASE_URL=http://localhost:8000" > .env.local
 npm run dev                                         # terminal 2: UI
 ```
 
-Or with Docker: `docker build -t agentdesk . && docker run -p 8000:8000 --env-file .env agentdesk`
+Or with Docker: `docker build -t agentdesk-ai . && docker run -p 8000:8000 --env-file .env agentdesk-ai` (API only; start the frontend separately).
 
 <details>
 <summary><b>Sample CLI output and API usage</b></summary>
@@ -395,7 +400,7 @@ retrieval benchmark below, not from habit.
 | API | FastAPI (`app/main.py`) | `POST /api/report`, an SSE `POST /api/report/stream`, and `/api/runs` to list, inspect, resume, cancel and delete runs; optional shared-password gate |
 | Frontend | Vite + React + three.js (`frontend/`) | Live 3D view of the agents, step-by-step replay, tabbed report with hoverable citation chips, Markdown/PDF export, local history, command palette |
 | Quality gates | ruff, pytest (85% floor), stdio smoke test, offline eval, retrieval benchmark | Each has pass/fail thresholds, enforced in CI on Python 3.11 and 3.12 |
-| Deploy | Docker, Render (API, `render.yaml` Blueprint), Vercel (UI) | Branch-protected `master`, required checks, secret scanning, Dependabot |
+| Deploy | Docker, Render (API, `render.yaml` Blueprint), Vercel (UI) | Deployment configs included; the API runs as a single container |
 
 ## Tests
 
@@ -714,21 +719,27 @@ Stated plainly, because they are the honest next steps rather than hidden gaps:
 - **DuckDuckGo scraping is best-effort**; it is a fallback so the tool never hard-fails, not a
   reliable search path. Set `TAVILY_API_KEY` for anything real.
 
-## Engineering log: what was built, and what changed along the way
+## Credits and my changes
 
-The project went through eight rounds of work. Each one fixed something specific rather than adding features for their own sake.
+**Original project:** [rahuldabola/agentdesk](https://github.com/rahuldabola/agentdesk), released under the MIT license. The architecture, agents, evaluation harness and most of the code come from that project, and the license and copyright notice are kept in [LICENSE](LICENSE).
 
-1. **Production hardening.** The first version truncated every RAG passage at its first blank line (782 characters retrieved, 22 delivered) because passages were serialised to text and re-parsed. Fixed by passing structured data across the MCP boundary, then added a regression test that exercises the seam. Also added the research loop (the Critic can request more evidence), bounded retries and typed errors.
-2. **Port to Gemini and live deployment.** Moved the whole LLM and embedding layer from Claude + OpenAI to Gemini (`google-genai`) with the API contract unchanged, then deployed the backend on Railway and the UI on Vercel (the API moved to Render when the Railway trial ended). Deployment exposed two bugs that tests missed: the MCP tool subprocess did not inherit the environment (API keys), and parallel RAG calls each created their own Chroma client on the same index and corrupted it. Both are fixed and covered.
-3. **A new frontend.** A Vite + React + three.js UI where the five agents orbit the orchestrator and light up live as the SSE stream arrives. It has run replay, a tabbed report with hoverable citation chips, a command palette, local history, and Markdown/PDF export.
-4. **A retrieval benchmark that changed the defaults.** 64 labelled questions plus 16 unanswerable ones. It showed the relevance floor (tuned for OpenAI) refused **0 of 16** off-topic questions under Gemini. Re-calibrated to 0.40, it now refuses all off-topic ones and loses no answerable question. It also showed hybrid search and the reranker did not earn their place on this corpus, so the default stays dense.
-5. **Answer-quality eval and a public-benchmark harness.** An LLM-judge eval run on 34 questions (correctness 0.92, faithfulness 0.95), plus a run on the public BEIR SciFact dataset (hybrid nDCG@10 0.70), because a self-written benchmark can flatter its author. Notably, the best retriever differs between the two corpora.
-6. **Durable runs and human-in-the-loop.** A SQLite checkpointer behind every run, an `interrupt()`-based plan-review step, resume-from-failure, cooperative cancel and a run API. The UI gained a plan editor and reattaches to runs after a reload. Live testing found that a client disconnect stranded the run mid-graph. Runs now execute on worker threads decoupled from the HTTP response.
-7. **Observability.** Per-agent token and cost accounting through a `contextvars` ledger, a metrics endpoint, a Usage tab and a System metrics view, plus OpenTelemetry spans for runs, agents, Gemini calls and MCP tool calls. Verified by exporting a live run's 26 spans to an OTLP receiver. The first trace showed that starting the MCP tool server costs 8.2s of every research round.
-8. **A warm MCP session, because the trace said so.** One tool-server session per process, shared across research rounds through a background event loop, with retry-once recovery, cancellation and clean shutdown. The research step went from 24.5s to 4.9s on live runs. Testing it surfaced a shutdown bug (pending tasks abandoned mid-Chroma-call) that showed up only as an intermittent failure in an unrelated test.
+**What I did with it**
 
-Repository hygiene: `master` is protected (PRs only, required CI checks, linear history), secret scanning and Dependabot are on, and every change above landed through a reviewed-by-CI pull request.
+- Set up and ran the full stack locally: backend, MCP tool server, Chroma knowledge base, and the React UI.
+- Read through and studied the LangGraph state machine, the MCP client/server, the hybrid retrieval pipeline, and the evaluation harness.
+- Re-ran the offline test suite and the retrieval benchmark on my own machine.
+
+**What I changed or added** _(edit this list to match your real work, and delete any line that is not true)_
+
+- [ ] Replaced the sample documents in `data/sample_docs/` with my own knowledge base: _describe it_
+- [ ] Added a new MCP tool: _name and purpose_
+- [ ] Added or modified an agent: _what and why_
+- [ ] Other: _e.g. QLoRA router, RAGAs evaluation, prompt-injection guard, FAISS or Pinecone backend_
+
+## Author
+
+**Mymudh**, AI engineering projects: [github.com/Mymudh](https://github.com/Mymudh)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Original work © its author; this fork keeps the same license.
