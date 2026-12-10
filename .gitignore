@@ -1,0 +1,20 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+chroma_db/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+
+# downloaded benchmark datasets
+eval/.cache/
+
+# durable run state (checkpoints + run index)
+runs/
