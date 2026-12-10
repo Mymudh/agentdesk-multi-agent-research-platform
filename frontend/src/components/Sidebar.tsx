@@ -152,7 +152,7 @@ export default function Sidebar({
         <NavItem icon={Activity} label="System metrics" onClick={onShowMetrics} />
         <NavItem icon={Keyboard} label="Keyboard shortcuts" hint="?" onClick={onShowShortcuts} />
         <a
-          href="https://github.com/rahuldabola/agentdesk"
+          href="https://github.com/Mymudh/agentdesk-multi-agent-research-platform"
           target="_blank"
           rel="noreferrer"
           className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12.5px] text-[var(--text-dim)] transition hover:bg-white/[0.04] hover:text-[var(--text)]"
