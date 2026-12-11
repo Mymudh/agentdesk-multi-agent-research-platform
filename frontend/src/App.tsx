@@ -2,11 +2,8 @@ import { ArrowUp, Keyboard, Menu, Plus, RefreshCw, Search, TriangleAlert } from 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cancelRun,
-  checkPassword,
-  clearStoredPassword,
   fetchHealth,
   fetchRun,
-  getStoredPassword,
   rejectRun,
   resumeRun,
   streamReport,
@@ -19,7 +16,6 @@ import DraftingPreview from "./components/DraftingPreview";
 import FollowUps from "./components/FollowUps";
 import Hero from "./components/Hero";
 import Logo from "./components/Logo";
-import PasswordGate from "./components/PasswordGate";
 import PipelinePanel from "./components/PipelinePanel";
 import PlanReview from "./components/PlanReview";
 import QuestionComposer from "./components/QuestionComposer";
@@ -30,11 +26,8 @@ import Sidebar, { type HealthState } from "./components/Sidebar";
 import { useToast } from "./components/Toast";
 import { loadRuns, saveRuns, type Run } from "./lib/history";
 
-type GateState = "checking" | "locked" | "unlocked";
-
 export default function App() {
-  const [gate, setGate] = useState<GateState>("checking");
-  const [password, setPassword] = useState("");
+  const password = "";
   const [runs, setRuns] = useState<Run[]>(loadRuns);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -66,24 +59,6 @@ export default function App() {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const reportAnchorRef = useRef<HTMLDivElement>(null);
   const toast = useToast();
-
-  // ---- Auth -------------------------------------------------------------
-  useEffect(() => {
-    // Probe even with no stored password: a backend with the gate disabled
-    // (e.g. local dev, AGENTDESK_APP_PASSWORD empty) accepts an empty one.
-    const stored = getStoredPassword();
-    checkPassword(stored)
-      .then((ok) => {
-        if (ok) {
-          setPassword(stored);
-          setGate("unlocked");
-        } else {
-          clearStoredPassword();
-          setGate("locked");
-        }
-      })
-      .catch(() => setGate("locked"));
-  }, []);
 
   // ---- Backend health (Railway can cold-start) ------------------------------
   useEffect(() => {
@@ -157,10 +132,6 @@ export default function App() {
       open(handlersFor(id), controller.signal)
         .catch((err: Error & { status?: number }) => {
           if (err.name === "AbortError") return;
-          if (err.status === 401) {
-            clearStoredPassword();
-            setGate("locked");
-          }
           const message = err instanceof TypeError ? "Couldn't reach the AgentDesk API. It may be waking up, so try again in a moment." : err.message;
           patchRun(id, { error: message, running: false, finishedAt: Date.now() });
         })
@@ -239,7 +210,7 @@ export default function App() {
     .map((r) => `${r.id}:${r.serverId}`)
     .join(",");
   useEffect(() => {
-    if (gate !== "unlocked" || !detachedKey) return;
+    if (!detachedKey) return;
     const detached = detachedKey.split(",").map((pair) => {
       const [id, serverId] = pair.split(":");
       return { id, serverId };
@@ -281,7 +252,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [gate, password, detachedKey, patchRun, toast]);
+  }, [password, detachedKey, patchRun, toast]);
 
   function newResearch() {
     setActiveId(null);
@@ -308,12 +279,6 @@ export default function App() {
     toast(run?.pinned ? "Unpinned" : "Pinned to the top of your history", "info");
   }
 
-  function lock() {
-    clearStoredPassword();
-    setPassword("");
-    setGate("locked");
-  }
-
   // Restore the tab title once the user comes back.
   useEffect(() => {
     const onVis = () => {
@@ -325,7 +290,6 @@ export default function App() {
 
   // ---- Keyboard shortcuts ------------------------------------------------------------
   useEffect(() => {
-    if (gate !== "unlocked") return;
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement;
       const typing = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
@@ -372,24 +336,12 @@ export default function App() {
       openRun: (id: string) => setActiveId(id),
       navigate: navigateTo,
       showShortcuts: () => setShortcutsOpen(true),
-      lock,
+      lock: () => {},
     }),
     [startRun],
   );
 
   // ---- Render --------------------------------------------------------------------------
-  if (gate === "checking") {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <div className="app-backdrop" />
-        <div className="relative animate-pulse">
-          <Logo size={48} />
-        </div>
-      </div>
-    );
-  }
-  if (gate === "locked") return <PasswordGate onUnlock={(pw) => { setPassword(pw); setGate("unlocked"); }} />;
-
   const sidebar = (onClose?: () => void) => (
     <Sidebar
       runs={runs}
@@ -413,7 +365,7 @@ export default function App() {
         setMetricsOpen(true);
         setDrawerOpen(false);
       }}
-      onSignOut={lock}
+      onSignOut={() => {}}
       onClose={onClose}
     />
   );
@@ -590,3 +542,5 @@ export default function App() {
     </div>
   );
 }
+
+
