@@ -8,10 +8,12 @@
   <img src="https://img.shields.io/badge/orchestration-LangGraph-1c3c3c.svg" alt="LangGraph">
   <img src="https://img.shields.io/badge/tools-MCP-6f42c1.svg" alt="MCP">
   <img src="https://img.shields.io/badge/API-FastAPI-009688.svg" alt="FastAPI">
+  <img src="https://img.shields.io/badge/LLM-Gemini-4285F4.svg" alt="Gemini">
+  <img src="https://img.shields.io/badge/embeddings-gemini--embedding--001-8E75B2.svg" alt="Gemini Embeddings">
 </p>
 
 <p align="center">
-  <a href="https://frontend-psi-three-35.vercel.app"><b>Live Demo</b></a> ·
+  <a href="https://frontend-psi-three-35.vercel.app/"><b>Live Demo</b></a> ·
   <a href="https://agentdesk-api-658s.onrender.com/health">API Health</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#how-it-works">Architecture</a> ·
@@ -272,7 +274,7 @@ This instance runs as two services:
 
 | Service | Platform | Address |
 | --- | --- | --- |
-| Frontend (React + Vite) | Vercel | https://frontend-psi-three-35.vercel.app |
+| Frontend (React + Vite) | Vercel | https://frontend-psi-three-35.vercel.app/ |
 | Backend (FastAPI, Docker) | Render | https://agentdesk-api-658s.onrender.com |
 
 **Backend on Render**
