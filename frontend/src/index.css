@@ -1,0 +1,130 @@
+/* RESPONSIVE LAYOUT FIX */
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+body {
+  max-width: 100vw;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+main,
+aside,
+section,
+header,
+footer,
+nav,
+article,
+div {
+  min-width: 0;
+}
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+canvas {
+  display: block;
+}
+
+input,
+textarea,
+select,
+button {
+  max-width: 100%;
+  font: inherit;
+}
+
+.composer {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.report-md {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.report-md pre,
+.report-md table {
+  max-width: 100%;
+}
+
+/* Laptop screens */
+@media (max-width: 1366px) {
+  html {
+    font-size: 15px;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* Smaller laptops and tablets */
+@media (max-width: 1024px) {
+  html {
+    font-size: 14px;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  canvas {
+    max-width: 100%;
+  }
+}
+
+/* Mobile screens */
+@media (max-width: 640px) {
+  html {
+    font-size: 13px;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  .composer {
+    width: 100%;
+    border-radius: 14px;
+  }
+
+  .report-md {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Prevent unwanted horizontal overflow */
+@media (min-width: 320px) {
+  #root,
+  #root > * {
+    max-width: 100%;
+  }
+}
